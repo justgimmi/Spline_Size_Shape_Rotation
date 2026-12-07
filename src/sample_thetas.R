@@ -48,7 +48,8 @@ eval_log_lik_theta_joint <- function(theta_cand, init, hyper, candidate, X) {
   Kinv    <- chol2inv(Lk)
   candidate$V <-  median(diag(candidate$D_P_S_cand %*% Kinv %*% t(candidate$D_P_S_cand)))
   #lp_sig <- -log(V) - log(1 + (init$sigma_2/(V*hyper$a_sigma))^2)
-  lp_sig  <- hyper$a_s2 * log(candidate$V) - hyper$b_s2 * candidate$V / init$sigma_2 # elements of the prior distributions of sigma_2 depending on \mu^*
+  # lp_sig  <- hyper$a_s2 * log(candidate$V) - hyper$b_s2 * candidate$V / init$sigma_2 # elements of the prior distributions of sigma_2 depending on \mu^*
+  lp_sig  <- - hyper$a_s2 * log(candidate$V) - hyper$b_s2/(candidate$V * init$sigma_2) 
   logdetK <- n*(chol_det(Lk) - k_free*log(init$sigma_2)) # log determinant 
   
   candidate$val_3 <- -0.5 * (1/init$sigma_2) * trace_function(init$psi,  K) +

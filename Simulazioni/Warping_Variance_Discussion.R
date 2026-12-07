@@ -2,7 +2,7 @@ require(here)
 library(ggplot2)
 source(here("src/Packages.R"))
 source(here("src/Utils.R"))
-load(here("Simulazioni/Hearts/no warp/sym/no_warp_sym_01.RData"))
+load(here("Simulazioni/Hearts/no warp/sym/data/no_warp_sym_01.RData"))
 
 mu     <- sam$mu
 k      <- nrow(mu)
@@ -15,7 +15,7 @@ V      <- median(diag(S_mat %*% D_p %*% solve(K) %*% t(D_p) %*% S_mat))
 sigma2s <- c(0, 7e-4, 7e-3, 7e-2)
 # or choose the levels on the prior scale sigma2/V:
 # ratio_levels <- c(0, 1e-5, 1e-4, 1e-3); sigma2s <- ratio_levels * V
-data.frame(sigma2 = sigma2s, sigma2_over_V = sigma2s / V)
+data.frame(sigma2 = sigma2s, sigma2_over_V = sigma2s * V)
 
 # one fixed draw, so the panels are the same warp at increasing amplitude
 set.seed(12345)
@@ -67,7 +67,7 @@ make_level <- function(sigma2, lab) {
 
 
 # inside make_level, in place of the old lev line:
-lev <- sprintf("atop(sigma^2 == %s, sigma^2 / omega(eta) == %s)", sigma2s, sigma2s / V)
+lev <- sprintf("atop(sigma^2 == %s, sigma^2 * omega(eta) == %s)", sigma2s, sigma2s * V)
 
 
 lv <- Map(make_level, sigma2s, ifelse(sigma2s == 0, "Original", "Warped"))

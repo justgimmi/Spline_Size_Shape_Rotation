@@ -120,7 +120,7 @@ RB_MCMC <- function(total_iter, burnin, thinning,
         # #print(init_env$alphas)
         # print(hyper_env$tau_acc/j)
         # print(init_env$tau)
-        # print(init_env$Sigma)
+        print(init_env$Sigma)
         # #print(init_env$eta)
         # print(hyper_env$lambda_acc/j)
         # print(hyper_env$a_aver_a/j)
@@ -138,8 +138,11 @@ RB_MCMC <- function(total_iter, burnin, thinning,
                  error = function(e) message("plot_status fallito: ", conditionMessage(e)))
         # print(hyper_env$S_mat %*% hyper_env$D_p %*% solve(t(hyper_env$D_p)%*%hyper_env$S_mat %*% hyper_env$D_p) %*% 
         #                  t(hyper_env$D_p) %*% t(hyper_env$S_mat ))
-        print(init_env$sigma_2/hyper_env$V)
-        print(init_env$sigma_2*hyper_env$V/(norm(init_env$mean, type = "F")^2))
+        print(hyper_env$V)
+        print(init_env$sigma_2)
+        print(hyper_env$psi_post)
+        print(hyper_env$nu_post)
+        print(centroid.size(init_env$mean))
 
       }
     
@@ -194,25 +197,174 @@ RB_MCMC <- function(total_iter, burnin, thinning,
 #   invisible(d)
 # }
 
+
+
 # hyper <- hyperparameters(2, 0.5, 8, 3, width_theta = 1, m = 6, nu = 10,
 #                          psi = psi,n = dim(X)[3], a = 0.01, b = 0.01, a_phi = a_phi, b_phi = b_phi, X = X)
-# X <- sam$X/100
+# load(here("Simulazioni/Hearts/little warp/sym/little_warp_sym_05.RData"))
+# load(here("Simulazioni/Hearts/no warp/sym/no_warp_sym_01.RData"))
+# sam$sigma_2
+# sam$Sigma_e
+# X <- sam$X * 100
+# X <- sam$X
 # X <- mat_not_demented
 # X <- mat_demented/100
 # X <- final_array/100
 # X <- final_array
 # X <- X/100
 # X <- X_red/100
-# X <- sam_tanto_warping$X/100
-# prova <- init_mu_star (X,n_basis = 16, degree = 3, start = "gpa", ridge   = 1e-1, plot = TRUE,
+# # X <- sam_tanto_warping$X/100
+# sam$sigma_2
+# prova <- init_mu_star (X,n_basis = 12, degree = 3, start = "circle", ridge   = 1e-1, plot = TRUE,
 #                        Sigma_eta = diag(10, 2))
-# load(here("Simulazioni/Hearts/little_warp_asym.RData"))
+# load(here("Simulazioni/Hearts/no warp/sym/no_warp_sym_40.RData"))
 # 
+# sam$Sigma_e
+# sam$sigma_2
 # init <- prova$init
 # hyper <- prova$hyper
-# 
+# init$Sigma
+# hyper$psi
+# hyper$a_s2
+# hyper$b_s2
+# init$sigma_2
+# rinvgamma(n = 1, shape = hyper$a_s2, hyper$b_s2)
+# #
+# sam$Sigma_e
 # X <- prova$X
-# hyper$b_s2 <- 2
+# MCMC_samp <- RB_MCMC(total_iter = 5e4, burnin = 2e4, thinning  = 10, X = X, 
+#                       init = init, hyper = hyper)
+# waaRma
+# MCMC_samp$output$Sigma[1,,]
+# MCMC_samp$output$sigma_2
+# sam$sigma_2
+# sam$alphas
+# centroid.size(sam$mu)
+# t(Rmat(3/2 *pi))%*%sam$Sigma_e%*%Rmat(3/2 *pi) 
+# MCMC_samp$output$Sigma
+# sam$lambda
+# X <- sam$X
+# X <- X/1e5
+# n <- dim(sam$X)[3]; k <- dim(sam$X)[1]
+# res <- matrix(0, 2, 2)
+# for (i in 1:n) {
+#   R  <- Rmat(sam$lambda[i])
+#   Mi <- sam$mu_i[,,i]
+#   E  <- sam$X[,,i] - Mi
+#   res <- res + (1 / sam$alphas[i]^2) * R %*% crossprod(E) %*% t(R)
+# }
+# 
+# 
+# 
+# 
+# 
+# est <- replicate(1000, expr = {riwish(2404, res)})
+# mean(est[1,1,])
+# quantile(est[1,1,])
+# sam$Sigma_e
+# Identified_mean_and_variance <- function(output, pair, warp = TRUE){
+#   nsamp <- dim(output$lambdas)[1]
+#   k <- dim(output$theta)[2]
+#   n <- dim(output$lambdas)[2]
+#   mean_orig <- array(NA, c(k, 2, nsamp))
+#   mean_noloc <- array(NA, c(k, 2, nsamp))
+#   mean_norot <- array(NA, c(k, 2, nsamp))
+#   mean_nosize <- array(NA, c(k, 2, nsamp))
+#   sigma_orig <- array(NA, c(2, 2, nsamp))
+#   sigma_noloc <- array(NA, c(2, 2, nsamp))
+#   sigma_norot <- array(NA, c(2, 2, nsamp))
+#   sigma_nosize <- array(NA, c(2, 2, nsamp))
+#   krot <- pair[2]
+#   ones <- matrix(1, nrow = k, ncol = 1)
+#   C <- diag(1, nrow = k, ncol = k) - ones%*%t(ones)/k 
+#   for (isamp in 1:nsamp){
+#     mean_orig[, , isamp] <- output$mean[isamp, ,] 
+#     sigma_orig[,,isamp] <- output$Sigma[isamp, , ]
+#     S <- S_mat_constructor(mean_orig[, , isamp])
+#     Wbar <- apply(output$W[[isamp]], c(1, 2), mean) 
+#     SWbar <-S %*% Wbar
+#     # Remove the mean of the Warping for every unit
+#     if(warp == TRUE){
+#       mean_orig[, , isamp] <- output$mean[isamp, ,]  + SWbar
+#     }
+#     #mean_orig[, , isamp] <- output$mean[isamp, ,] 
+#     #ab <- exp(mean(log(output$alphas[isamp, ])))
+#     #mean_orig[, , isamp]  <- ab * mean_orig[, , isamp]
+#     #sigma_orig[,,isamp] <- ab^2 * sigma_orig[,,isamp]
+#     # mean_orig[, , isamp] <- output$mean[isamp, ,]
+#     # Remove Location effect 
+#     mean_noloc[, , isamp] <- mean_orig[, , isamp] - matrix(mean_orig[pair[1], , isamp], nrow = k, ncol = 2, byrow = T)
+#     sigma_noloc[,,isamp] <- sigma_orig[,,isamp]
+#     # Remove rotation
+#     angle <- atan2(mean_noloc[krot, 2, isamp], mean_noloc[krot, 1, isamp])
+#     mean_norot[, , isamp] <- mean_noloc[, , isamp] %*% Rmat(angle)
+#     sigma_norot[,,isamp] <- t(Rmat(angle)) %*% sigma_noloc[,,isamp] %*% Rmat(angle)
+#     
+#     # Remove scale effect
+#     normx <- centroid.size(mean_norot[, , isamp])
+#     mean_nosize[, , isamp] <- mean_norot[, , isamp] / normx
+#     sigma_nosize[,,isamp] <- sigma_norot[,,isamp]/(normx^2)
+#   }
+#   
+#   return(list(mean = mean_nosize , Sigma = sigma_nosize ))
+# }
+# 
+# unorder_chain <- function(output, X_orig, X_used) {
+#   ms  <- shapes::procGPA(X_orig, scale = TRUE)$mshape
+#   th  <- atan2(ms[, 2], ms[, 1])
+#   th  <- ifelse(th < 0, th + 2*pi, th)
+#   ord <- order(th)                       # chain position j <-> data landmark ord[j]
+#   
+#   ## exact check: the sampler's X should be the data with landmarks permuted by ord
+#   ok_rule <- isTRUE(all.equal(X_used[, , 1], X_orig[ord, , 1],
+#                               check.attributes = FALSE))
+#   if (!ok_rule) {                        # fallback: recover the permutation by matching rows
+#     ord <- apply(X_used[, , 1], 1, function(rw)
+#       which.min(rowSums(sweep(X_orig[, , 1], 2, rw)^2)))
+#     if (anyDuplicated(ord)) stop("cannot recover the landmark permutation")
+#   }
+#   inv <- order(ord)                      # data landmark i -> chain position inv[i]
+#   output$mean <- output$mean[, inv, , drop = FALSE]   # mean is nsamp x k x 2
+#   output$W <- lapply(output$W, function(Wi) Wi[inv, , , drop = FALSE])
+#   list(output = output, ms = ms, ord = ord, ok_rule = ok_rule)
+# }
+# 
+# 
+# pair <- c(7, 19)
+# # pair <- c(13, 1)
+# un   <- unorder_chain(MCMC_samp$output, sam$X, prova$X)
+# ident <- Identified_mean_and_variance(un$output, pair, FALSE)
+# app   <- mu_sigma_ident(sam$mu, sam$Sigma_e, pair = c(7, 19))
+# app$Sigma
+# par(mfrow = c(1,1))
+# ident$Sigma
+# plot(ident$Sigma[1,1,], type = "l")
+# abline(h = app$Sigma[1, 1], col = "red")
+# ident$Sigma[1,1, ]/app$Sigma[1,1]
+# ident$Sigma[2,2, ]/app$Sigma[2,2]
+# ident$Sigma[1,2, ]/app$Sigma[1,2]
+# apply(MCMC_samp$output$alphas, MARGIN = 1, mean)
+# norm(sam$mu, "F")
+# MCMC_samp$output$sigma_2
+# plot(app$mu, col = "red", pch = 16)
+# for (i in 1:dim(ident$mean)[3]) {
+#   points((ident$mean[,,i]), col = "black", cex = 0.1, pch = 16)
+#   
+# }
+# 
+# sam$Sigma_e
+# ident$Sigma
+# quantile(ident$Sigma[1,1,], probs = c(0.025, 0.975))
+# app$Sigma[1,1]
+# 
+# app$Sigma[1,2]/sqrt(app$Sigma[1,1]*app$Sigma[2,2])
+# ident$Sigma[1,2,]/sqrt(ident$Sigma[1,1,]*ident$Sigma[2,2,])
+# quantile(ident$Sigma[2,2,], probs = c(0.025, 0.975))
+# 
+# app$Sigma[2,2]
+
+
+# hyper$b_s2 <- 2# hyper$b_s2 <- 2TRUE# hyper$b_s2 <- 2TRUE# hyper$b_s2 <- 2TRUE
 # hyper$a_s2 <- 2
 # init$sigma_2
 # hyper$a_sigma
@@ -291,3 +443,58 @@ RB_MCMC <- function(total_iter, burnin, thinning,
 # dati
 # plot(dati[,,1], type = "l")
 # plotshapes(dati)
+
+
+# 
+# ci <- function(x) quantile(x, probs = c(0.025, 0.975))
+# 
+# ## ---- Coverage of Sigma ----
+# Sig_true <- app$Sigma
+# Sig_cov  <- matrix(NA, 2, 2)
+# Sig_ci   <- array(NA, c(2, 2, 2))
+# for (i in 1:2) for (j in 1:2) {
+#   q <- ci(ident$Sigma[i, j, ])
+#   Sig_ci[i, j, ] <- q
+#   Sig_cov[i, j]  <- Sig_true[i, j] >= q[1] & Sig_true[i, j] <= q[2]
+# }
+# Sig_cov                      # TRUE/FALSE per entry
+# mean(Sig_cov[upper.tri(Sig_cov, diag = TRUE)])   # share of the 3 free entries covered
+# 
+# ## ---- Coverage of the mean ----
+# mu_true <- app$mu
+# mu_post <- apply(ident$mean, c(1, 2), mean)
+# mu_lo   <- apply(ident$mean, c(1, 2), quantile, probs = 0.025)
+# mu_hi   <- apply(ident$mean, c(1, 2), quantile, probs = 0.975)
+# 
+# mu_cov <- (mu_true >= mu_lo) & (mu_true <= mu_hi)
+# mu_cov                       # k x 2 matrix of TRUE/FALSE
+# mean(mu_cov)                 # overall empirical coverage of the mean
+# 
+# ## ---- Plot the mean ----
+# par(mfrow = c(1, 2))
+# 
+# # (a) posterior draws of the mean landmarks vs truth
+# k <- dim(ident$mean)[1]
+# plot(NA, xlim = range(ident$mean[, 1, ], mu_true[, 1]),
+#      ylim = range(ident$mean[, 2, ], mu_true[, 2]),
+#      xlab = "x", ylab = "y", asp = 1, main = "Posterior mean shape")
+# for (l in 1:k) points(ident$mean[l, 1, ], ident$mean[l, 2, ],
+#                       pch = 16, cex = 0.3, col = adjustcolor("grey50", 0.3))
+# points(mu_post, pch = 19, col = "red")
+# points(mu_true, pch = 4, lwd = 2, col = "blue")
+# lines(rbind(mu_post, mu_post[1, ]), col = "red")
+# lines(rbind(mu_true, mu_true[1, ]), col = "blue", lty = 2)
+# legend("topright", c("Posterior mean", "True"), col = c("red", "blue"),
+#        pch = c(19, 4), lty = c(1, 2), bty = "n")
+# 
+# # (b) 95% CI per coordinate vs truth
+# idx <- seq_len(length(mu_true))
+# plot(idx, as.vector(mu_post), pch = 19, col = "red",
+#      ylim = range(mu_lo, mu_hi, mu_true), xlab = "landmark/coord index",
+#      ylab = "value", main = "95% CI of mean vs truth")
+# segments(idx, as.vector(mu_lo), idx, as.vector(mu_hi),
+#          col = ifelse(as.vector(mu_cov), "darkgreen", "orange"), lwd = 2)
+# points(idx, as.vector(mu_true), pch = 4, lwd = 2, col = "blue")
+# par(mfrow = c(1, 1))
+# quantile(MCMC_samp$output$sigma_2, probs = c(0.025, 0.975))
+# sam$sigma_2

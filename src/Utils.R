@@ -309,14 +309,14 @@ sample_from_mean <- function(mean_shape, n, sigma_2, plot = TRUE){ # this functi
     }
     
   }
-  # s_x2 <- 5.2 * 1e-5
-  # s_y2 <- 5.2 * 1e-5
-  # rho <- 0.2 
-  # s_xy <- rho * sqrt(s_x2 * s_y2)
-  # S <- matrix(c(s_x2, s_xy,
-  #               s_xy, s_y2), nrow = 2, ncol = 2)
-  #Sigma_e <- riwish(4, S)
-  Sigma_e <- matrix(c(1.085813e-5, -2.060843e-6, -2.060843e-6, 1.421828e-5), nrow = 2, byrow = T)
+  s_x2 <- 5.2 * 1e-5
+  s_y2 <- 5.2 * 1e-5
+  rho <- 0.2 
+  s_xy <- rho * sqrt(s_x2 * s_y2)
+  S <- matrix(c(s_x2, s_xy,
+                 s_xy, s_y2), nrow = 2, ncol = 2)
+  Sigma_e <- riwish(4, S)
+  #Sigma_e <- matrix(c(1.085813e-5, -2.060843e-6, -2.060843e-6, 1.421828e-5), nrow = 2, byrow = T)
   X <- array(NA, dim = c(k, 2, n))
   for (i in 1:n) {
     # to sample we use the fact that X \sim MN(mu_{i}, I_k, Sigma)
@@ -758,7 +758,8 @@ mean_constructor <- function(n_basis, degree, init, hyper, X){
   hyper$V <- V
   # V <- 1
   # lp_sig <- -log(V) - log(1 + (init$sigma_2/(V*hyper$a_sigma))^2)
-  lp_sig  <- hyper$a_s2 * log(V) - hyper$b_s2 * V / init$sigma_2
+  # lp_sig  <- hyper$a_s2 * log(V) - hyper$b_s2 * V / init$sigma_2
+  lp_sig  <- -hyper$a_s2 * log(V) - hyper$b_s2/ (V*init$sigma_2)
   logdetK <- as.numeric(determinant(K, logarithm = TRUE)$modulus)
   hyper$traces <- -0.5 * (1/init$sigma_2) *  trace_function(init$W, hyper$S_mat) +
       n*logdetK - n*k_free*log(init$sigma_2) + lp_sig
@@ -1550,3 +1551,256 @@ random_similarity <- function(X) {    # this function is used to sample inside t
   
   list(X = X_new, rotation = theta, scale = lam, translation = tr)
 } 
+
+
+
+
+unorder_chain <- function(output, X_orig, X_used) {
+  ms  <- shapes::procGPA(X_orig, scale = TRUE)$mshape
+  th  <- atan2(ms[, 2], ms[, 1])
+  th  <- ifelse(th < 0, th + 2*pi, th)
+  ord <- order(th)                       # chain position j <-> data landmark ord[j]
+  
+  ## exact check: the sampler's X should be the data with landmarks permuted by ord
+  ok_rule <- isTRUE(all.equal(X_used[, , 1], X_orig[ord, , 1],
+                              check.attributes = FALSE))
+  if (!ok_rule) {                        # fallback: recover the permutation by matching rows
+    ord <- apply(X_used[, , 1], 1, function(rw)
+      which.min(rowSums(sweep(X_orig[, , 1], 2, rw)^2)))
+    if (anyDuplicated(ord)) stop("cannot recover the landmark permutation")
+  }
+  inv <- order(ord)                      # data landmark i -> chain position inv[i]
+  output$mean <- output$mean[, inv, , drop = FALSE]   # mean is nsamp x k x 2
+  output$W <- lapply(output$W, function(Wi) Wi[inv, , , drop = FALSE])
+  list(output = output, ms = ms, ord = ord, ok_rule = ok_rule)
+}
+
+
+Identified_mean_and_variance <- function(output, pair){
+  nsamp <- dim(output$lambdas)[1]
+  k <- dim(output$theta)[2]
+  n <- dim(output$lambdas)[2]
+  mean_orig <- array(NA, c(k, 2, nsamp))
+  mean_noloc <- array(NA, c(k, 2, nsamp))
+  mean_norot <- array(NA, c(k, 2, nsamp))
+  mean_nosize <- array(NA, c(k, 2, nsamp))
+  sigma_orig <- array(NA, c(2, 2, nsamp))
+  sigma_noloc <- array(NA, c(2, 2, nsamp))
+  sigma_norot <- array(NA, c(2, 2, nsamp))
+  sigma_nosize <- array(NA, c(2, 2, nsamp))
+  krot <- pair[2]
+  ones <- matrix(1, nrow = k, ncol = 1)
+  C <- diag(1, nrow = k, ncol = k) - ones%*%t(ones)/k 
+  for (isamp in 1:nsamp){
+    mean_orig[, , isamp] <- output$mean[isamp, ,] 
+    sigma_orig[,,isamp] <- output$Sigma[isamp, , ]
+    S <- S_mat_constructor(mean_orig[, , isamp])
+    Wbar <- apply(output$W[[isamp]], c(1, 2), mean) 
+    SWbar <- S %*% Wbar
+    # Remove the mean of the Warping for every unit
+    mean_orig[, , isamp] <- output$mean[isamp, ,]  + SWbar
+    # mean_orig[, , isamp] <- output$mean[isamp, ,]
+    # Remove Location effect 
+    mean_noloc[, , isamp] <- mean_orig[, , isamp] - matrix(mean_orig[pair[1], , isamp], nrow = k, ncol = 2, byrow = T)
+    sigma_noloc[,,isamp] <- sigma_orig[,,isamp]
+    # Remove rotation
+    angle <- atan2(mean_noloc[krot, 2, isamp], mean_noloc[krot, 1, isamp])
+    mean_norot[, , isamp] <- mean_noloc[, , isamp] %*% Rmat(angle)
+    sigma_norot[,,isamp] <- t(Rmat(angle)) %*% sigma_noloc[,,isamp] %*% Rmat(angle)
+    
+    # Remove scale effect
+    normx <- centroid.size(mean_norot[, , isamp])
+    mean_nosize[, , isamp] <- mean_norot[, , isamp] / normx
+    sigma_nosize[,,isamp] <- sigma_norot[,,isamp]/(normx^2)
+  }
+  
+  return(list(mean = mean_nosize , Sigma = sigma_nosize ))
+}
+
+
+
+rhat_split <- function(x) {
+  suppressWarnings(posterior::rhat(x))   # NA for constant components
+}
+
+ess_split <- function(x) {
+  suppressWarnings(ESS(as.vector(rbind(x[,1], x[,2]))) )   # NA for constant components
+}
+
+## extract the series of one parameter from one chain
+series <- function(x, par) {
+  switch(par$type,
+         mu     = x$mean[par$i, par$d, ],
+         Sigma  = x$Sigma[par$i, par$d, ],
+         sigma2 = as.vector(x$sigma2))            # <- field name in the chains
+}
+
+param_table <- function(res, ok) {
+  k <- dim(res[[ok[1]]]$mean)[1]
+  pars <- rbind(
+    expand.grid(type = "mu", i = 1:k, d = 1:2, stringsAsFactors = FALSE),
+    data.frame(type = "Sigma", i = c(1, 1, 2), d = c(1, 2, 2), stringsAsFactors = FALSE),
+    data.frame(type = "sigma2", i = 1, d = 1, stringsAsFactors = FALSE)
+  )
+  pars$label <- ifelse(pars$type == "sigma2", "sigma2",
+                       sprintf("%s[%d,%d]", pars$type, pars$i, pars$d))
+  pars
+}
+
+compute_rhat <- function(res, ok) {
+  pars <- param_table(res, ok)
+  pars$rhat <- vapply(seq_len(nrow(pars)), function(p)
+    rhat_split(sapply(ok, function(ch) series(res[[ch]], pars[p, ]))), numeric(1))
+  pars
+}
+
+compute_ess <- function(res, ok) {
+  pars <- param_table(res, ok)
+  pars$ess <- vapply(seq_len(nrow(pars)), function(p)
+    ess_split(sapply(ok, function(ch) series(res[[ch]], pars[p, ]))), numeric(1))
+  pars
+}
+## traces of ALL parameters (Sigma first, then every mu component in landmark
+## order), split into pages of `per_page` panels; returns a list of ggplots
+plot_traces <- function(res, ok, rh, r, per_page = 12) {
+  mu  <- rh[rh$type == "mu", ]
+  mu  <- mu[order(mu$i, mu$d), ]
+  sel <- rbind(rh[rh$type != "mu", ], mu)
+  pages <- split(seq_len(nrow(sel)), ceiling(seq_len(nrow(sel)) / per_page))
+  
+  lapply(seq_along(pages), function(pg) {
+    df <- do.call(rbind, lapply(pages[[pg]], function(p) {
+      do.call(rbind, lapply(ok, function(ch) {
+        v <- series(res[[ch]], sel[p, ])
+        data.frame(iter = seq_along(v), chain = factor(ch), value = v,
+                   par = sprintf("%s  (Rhat = %.3f)", sel$label[p], sel$rhat[p]))
+      }))
+    }))
+    df$par <- factor(df$par, levels = unique(df$par))
+    ggplot(df, aes(iter, value, colour = chain)) +
+      geom_line(alpha = 0.6, linewidth = 0.3) +
+      facet_wrap(~par, scales = "free_y", ncol = 3) +
+      labs(title = sprintf("Dataset %02d: traces, page %d/%d",
+                           r, pg, length(pages)),
+           x = "saved iteration", y = NULL) +
+      theme_bw() + theme(legend.position = "bottom")
+  })
+}
+
+## posterior means with credible crosshairs, landmarks joined by lines,
+## chains overlaid
+
+## coverage of one dataset: truth vs. pooled-chain credible interval
+compute_coverage <- function(res, ok, rh, truth, sig, sig2 = NULL, level = 0.95) {
+  a <- (1 - level) / 2
+  out <- rh[, c("type", "i", "d", "label")]
+  out$truth <- vapply(seq_len(nrow(out)), function(p)
+    switch(out$type[p],
+           mu     = truth[out$i[p], out$d[p]],
+           Sigma  = sig[out$i[p], out$d[p]],
+           sigma2 = if (is.null(sig2)) NA_real_ else sig2),
+    numeric(1))
+  
+  ci <- t(vapply(seq_len(nrow(out)), function(p) {
+    v <- unlist(lapply(ok, function(ch) series(res[[ch]], out[p, ])))
+    if (sd(v) == 0) return(c(NA_real_, NA_real_))
+    quantile(v, c(a, 1 - a), names = FALSE)
+  }, numeric(2)))
+  out$lo <- ci[, 1]; out$hi <- ci[, 2]
+  out$len <- out$hi - out$lo     
+  out$pm  <- vapply(seq_len(nrow(out)), function(p)
+    mean(unlist(lapply(ok, function(ch) series(res[[ch]], out[p, ])))), numeric(1))  # <- nuova
+  out$covered <- out$truth >= out$lo & out$truth <= out$hi
+  out
+}
+
+plot_means <- function(res, ok, r, truth = NULL, closed = TRUE) {
+  a <- (1 - level) / 2
+  q <- function(m, d, p) apply(m[, d, ], 1, quantile, probs = p)
+  df <- do.call(rbind, lapply(ok, function(ch) {
+    m <- res[[ch]]$mean
+    data.frame(chain = factor(ch), lm = seq_len(dim(m)[1]),
+               x = apply(m[, 1, ], 1, mean), y = apply(m[, 2, ], 1, mean),
+               xlo = q(m, 1, a), xhi = q(m, 1, 1 - a),
+               ylo = q(m, 2, a), yhi = q(m, 2, 1 - a))
+  }))
+  
+  path_df <- do.call(rbind, lapply(split(df, df$chain), function(d) {
+    d <- d[order(d$lm), ]
+    if (closed) d <- rbind(d, d[1, ])
+    d
+  }))
+  
+  p <- ggplot(df, aes(colour = chain)) +
+    geom_segment(aes(x = xlo, xend = xhi, y = y, yend = y), alpha = 0.3) +
+    geom_segment(aes(x = x, xend = x, y = ylo, yend = yhi), alpha = 0.3) +
+    geom_path(data = path_df, aes(x, y, group = chain), linewidth = 0.5) +
+    geom_point(aes(x, y), size = 1.2) +
+    geom_text(data = subset(df, chain == levels(chain)[1]),
+              aes(x, y, label = lm), colour = "black",
+              size = 2.5, nudge_y = 0.02 * diff(range(df$y)))
+  
+  ## true mean: black crosses + dashed contour
+  if (!is.null(truth)) {
+    tdf <- data.frame(lm = seq_len(nrow(truth)), x = truth[, 1], y = truth[, 2])
+    tpath <- if (closed) rbind(tdf, tdf[1, ]) else tdf
+    p <- p +
+      geom_path(data = tpath, aes(x, y), inherit.aes = FALSE,
+                colour = "black", linetype = "dashed", linewidth = 0.4) +
+      geom_point(data = tdf, aes(x, y), inherit.aes = FALSE,
+                 colour = "black", shape = 4, size = 2.5, stroke = 0.9)
+  }
+  
+  p + coord_equal() +
+    labs(title = sprintf("Dataset %02d: identified mean (black = truth), %d%% credible intervals",
+                         r, round(100 * level)),
+         x = NULL, y = NULL) +
+    theme_bw() + theme(legend.position = "bottom")
+}
+
+mu_sigma_ident <- function(mu, Sigma, pair,  sigma2 = NULL){
+  mu <- mu - matrix(mu[pair[1], ], nrow = dim(mu)[1], ncol = dim(mu)[2], byrow = TRUE)
+  angle <- atan2(mu[pair[2], 2], mu[pair[2], 1])
+  mu <- mu %*% Rmat(angle)
+  Sigma<- t(Rmat(angle)) %*% Sigma %*% Rmat(angle)
+  
+  # Remove scale effect
+  normx <- norm(mu)
+  mu <- mu / normx
+  Sigma <- Sigma/(normx^2)
+  return(list(mu = mu, Sigma = Sigma, sigma2 = sigma2, normx = normx))
+}
+
+cmp_V <- function(V_est, var_mat, level = 0.95, tol = 1e-10) {
+  a   <- (1 - level) / 2
+  n   <- nrow(var_mat)
+  eps <- tol * max(abs(var_mat))
+  frob <- apply(V_est, 3, function(M) norm(M - var_mat, "F") / norm(var_mat, "F"))
+  zero <- abs(var_mat) < eps & apply(abs(V_est), c(1, 2), max) < eps  # strutturalmente nulle
+  ut   <- upper.tri(var_mat) & !zero
+  # Rt   <- cov2cor(var_mat)
+  # Rd   <- apply(V_est, 3, cov2cor)                       # n^2 x S
+  # q    <- apply(Rd, 1, quantile, probs = c(a, 1 - a))
+  # lo   <- matrix(q[1, ], n); hi <- matrix(q[2, ], n)
+  data.frame(frob_rel = mean(frob))
+}
+
+cmp_elem <- function(V_est, var_mat, level = 0.95, tol = 1e-10) {
+  a   <- (1 - level) / 2
+  n   <- nrow(var_mat); k <- n / 2
+  eps <- tol * max(abs(var_mat))
+  q   <- apply(V_est, c(1, 2), quantile, probs = c(a, 1 - a))   # 2 x n x n
+  lo  <- q[1, , ]; hi <- q[2, , ]
+  pm  <- apply(V_est, c(1, 2), mean)
+  sd_ <- apply(V_est, c(1, 2), sd)
+  ut  <- upper.tri(var_mat, diag = TRUE) & !(abs(var_mat) < eps & sd_ < eps)
+  idx <- which(ut, arr.ind = TRUE)
+  data.frame(
+    i = idx[, 1], j = idx[, 2], is_diag = idx[, 1] == idx[, 2],
+    block   = ifelse(idx[, 1] <= k & idx[, 2] <= k, "xx",
+                     ifelse(idx[, 1] >  k & idx[, 2] >  k, "yy", "xy")),
+    truth   = var_mat[ut], est = pm[ut],
+    z       = (pm[ut] - var_mat[ut]) / sd_[ut],
+    covered = var_mat[ut] >= lo[ut] & var_mat[ut] <= hi[ut],
+    len     = (hi - lo)[ut])
+}

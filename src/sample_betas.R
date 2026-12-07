@@ -31,7 +31,8 @@ eval_log_lik_beta <- function(gamma_cand, init, hyper, candidate, X){
   }
   Kinv <- chol2inv(Lk)
   candidate$V <- median(rowSums((SD %*% Kinv) * SD))
-  lp_sig  <- hyper$a_s2 * log(candidate$V) - hyper$b_s2 * candidate$V / init$sigma_2
+  # lp_sig  <- hyper$a_s2 * log(candidate$V) - hyper$b_s2 * candidate$V / init$sigma_2
+  lp_sig  <- -hyper$a_s2 * log(candidate$V) - hyper$b_s2 /(candidate$V * init$sigma_2)
   logdetK <- n * (chol_det(Lk) - k_free * log(init$sigma_2))
   
   candidate$val_3   <- -0.5 / init$sigma_2 * ul$trace + logdetK + lp_sig

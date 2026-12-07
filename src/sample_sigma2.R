@@ -240,11 +240,14 @@ sample_sigma2_ig <- function(init, hyper, X) {
   psi_mat <- matrix(init$psi, nrow = k_free)
   quad    <- sum(psi_mat * (K %*% psi_mat))
   
+  # s2 <- 1 / rgamma(1, shape = hyper$a_s2 + n * k_free,
+  #                  rate  = hyper$b_s2 * V + 0.5 * quad)
+  
   s2 <- 1 / rgamma(1, shape = hyper$a_s2 + n * k_free,
-                   rate  = hyper$b_s2 * V + 0.5 * quad)
+                   rate  = hyper$b_s2/V + 0.5 * quad)
   init$sigma_2 <- s2
   
-  lp_sig  <- hyper$a_s2 * log(V) - hyper$b_s2 * V / s2
+  lp_sig  <- -hyper$a_s2 * log(V) - hyper$b_s2/(V*s2)
   logdetK <- n * (chol_det(Lk) - k_free * log(s2))
   hyper$traces <- -0.5 / s2 * quad + logdetK + lp_sig
   # hyper$log_lik is unchanged: sigma_2 does not enter the data likelihood

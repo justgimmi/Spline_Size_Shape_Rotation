@@ -128,7 +128,8 @@ sample_psi <- function(init, hyper, X) {
   
   # prior terms
   hyper$V <- median(rowSums((S_D_p %*% Kinv) * S_D_p))
-  lp_sig  <- hyper$a_s2 * log(hyper$V) - hyper$b_s2 * hyper$V / sigma_2
+  # lp_sig  <- hyper$a_s2 * log(hyper$V) - hyper$b_s2 * hyper$V / sigma_2
+  lp_sig  <- -hyper$a_s2 * log(hyper$V) - hyper$b_s2/(hyper$V*sigma_2)
   logdetK <- n * (chol_det(Lk) - k_free * log(sigma_2))
   tr_W    <- sum(W1 * SW1) + sum(W2 * SW2)               # sum_i tr(W_i' S W_i)
   hyper$traces <- -0.5 / sigma_2 * tr_W + logdetK + lp_sig
